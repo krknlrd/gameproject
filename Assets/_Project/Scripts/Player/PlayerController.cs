@@ -130,6 +130,12 @@ namespace Firstgame.Player
             }
         }
 
+        /// <summary>Time.time when the current (or last) roll started.</summary>
+        public float RollStartTime => rollStartTime;
+
+        /// <summary>Set by PlayerAnimation: off while a real roll animation replaces the placeholder squash.</summary>
+        public bool RollSquashEnabled { get; set; } = true;
+
         /// <summary>Set by PlayerCombat: no rolling while attacking.</summary>
         public bool RollBlocked { get; set; }
         /// <summary>Set by PlayerCombat: don't turn around mid-swing.</summary>
@@ -429,7 +435,7 @@ namespace Firstgame.Player
         {
             if (visual == null) return;
 
-            float squash = rolling ? rollSquash : 1f;
+            float squash = rolling && RollSquashEnabled ? rollSquash : 1f;
             visual.localScale = new Vector3(visualBaseScale.x * Facing, visualBaseScale.y * squash, visualBaseScale.z);
             visual.localPosition = visualBasePosition + Vector3.down * (visualBaseScale.y * (1f - squash) * 0.5f);
         }

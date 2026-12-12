@@ -214,6 +214,7 @@ MonoBehaviour:
   knockbackDuration: 0.2
   killHeight: -20
   bodyRenderer: {fileID: 3123584126721419923}
+  tintRollIFrames: 0
   iFrameColor: {r: 0.4, g: 0.8, b: 1, a: 1}
   showDebugHud: 1
 --- !u!114 &4411241636433370184
@@ -229,7 +230,11 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Firstgame.Player.PlayerAnimation
   animator: {fileID: 6474203915867055121}
+  useRollAnimation: 1
   runThreshold: 0.1
+  apexSpeedBand: 3
+  landPoseTime: 0.08
+  minAirTimeForLand: 0.2
 --- !u!1 &1003544961747923484
 GameObject:
   m_ObjectHideFlags: 0

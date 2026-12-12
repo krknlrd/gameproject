@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Firstgame.Player;
@@ -9,8 +10,8 @@ namespace Firstgame.EditorTools
 {
     /// <summary>
     /// Menu: Tools > Firstgame > Apply Rogue Art.
-    /// Sets pixel-art import settings on the rogue sprites, builds the Idle and Run clips and the
-    /// Animator Controller, and puts the rogue on the Player prefab's Visual child
+    /// Sets pixel-art import settings on the rogue sprites, builds the Idle, Run, jump-pose
+    /// (Rise, Apex, Fall, Land) and, if its frames exist, Roll clips and the Animator Controller, and puts the rogue on the Player prefab's Visual child
     /// (replacing the placeholder square). Safe to run again; it rebuilds the clips and controller.
     /// </summary>
     public static class RogueArtSetup
@@ -19,9 +20,15 @@ namespace Firstgame.EditorTools
         const string SidePath = ArtFolder + "/Rogue_Side.png";
         const string FrontPath = ArtFolder + "/Rogue_Front.png";
         const string RunFolder = ArtFolder + "/Run";
+        const string JumpFolder = ArtFolder + "/Jump";
         const string AnimFolder = ArtFolder + "/Animations";
         const string IdleClipPath = AnimFolder + "/Rogue_Idle.anim";
         const string RunClipPath = AnimFolder + "/Rogue_Run.anim";
+        // Single-pose air and landing states; each sprite is Jump/Rogue_Jump_<name>.png.
+        static readonly string[] JumpPoses = { "Rise", "Apex", "Fall", "Land" };
+        // Optional: Roll/Rogue_Roll_<n>.png. Delete the folder and re-run the menu to drop the roll.
+        const string RollFolder = ArtFolder + "/Roll";
+        const string RollClipPath = AnimFolder + "/Rogue_Roll.anim";
         const string ControllerPath = AnimFolder + "/Rogue.controller";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
 
@@ -33,6 +40,10 @@ namespace Firstgame.EditorTools
         static readonly Vector2 Pivot = new(0.5f, 31f / 64f);
 
         const float RunFps = 12f;
+        // Placeholder speed: 10 frames at 20 fps = 0.5 s. Change it here (and re-run the menu)
+        // or directly on Rogue_Roll.anim to match your rollDuration. The clip doesn't loop,
+        // so a roll that lasts longer than the clip holds the last (standing) frame.
+        const float RollFps = 20f;
 
         [MenuItem("Tools/Firstgame/Apply Rogue Art")]
         public static void ApplyFromMenu()
@@ -50,12 +61,18 @@ namespace Firstgame.EditorTools
                 return false;
             }
 
-            string[] runPaths = Directory.GetFiles(RunFolder, "Rogue_Run_*.png")
-                .Select(p => p.Replace('\\', '/'))
-                .OrderBy(p => int.Parse(Path.GetFileNameWithoutExtension(p).Substring("Rogue_Run_".Length)))
-                .ToArray();
+            string[] runPaths = NumberedFrames(RunFolder, "Rogue_Run_");
+            string[] rollPaths = Directory.Exists(RollFolder) ? NumberedFrames(RollFolder, "Rogue_Roll_") : new string[0];
 
-            foreach (string path in runPaths.Append(SidePath).Append(FrontPath))
+            string[] jumpPaths = JumpPoses.Select(p => $"{JumpFolder}/Rogue_Jump_{p}.png").ToArray();
+            string missing = jumpPaths.FirstOrDefault(p => !File.Exists(p));
+            if (missing != null)
+            {
+                Debug.LogError("Missing jump sprite: " + missing);
+                return false;
+            }
+
+            foreach (string path in runPaths.Concat(jumpPaths).Concat(rollPaths).Append(SidePath).Append(FrontPath))
                 ConfigureSprite(path);
 
             // Idle uses the 3/4 front pose. It is turned slightly to the right, so the
@@ -66,7 +83,26 @@ namespace Firstgame.EditorTools
             Directory.CreateDirectory(AnimFolder);
             AnimationClip idleClip = CreateSpriteClip(IdleClipPath, new[] { idle }, RunFps);
             AnimationClip runClip = CreateSpriteClip(RunClipPath, run, RunFps);
-            AnimatorController controller = CreateController(idleClip, runClip);
+
+            var states = new List<(string name, AnimationClip clip)> { ("Idle", idleClip), ("Run", runClip) };
+            for (int i = 0; i < JumpPoses.Length; i++)
+            {
+                Sprite pose = AssetDatabase.LoadAssetAtPath<Sprite>(jumpPaths[i]);
+                string clipPath = $"{AnimFolder}/Rogue_{JumpPoses[i]}.anim";
+                states.Add((JumpPoses[i], CreateSpriteClip(clipPath, new[] { pose }, RunFps)));
+            }
+
+            if (rollPaths.Length > 0)
+            {
+                Sprite[] roll = rollPaths.Select(AssetDatabase.LoadAssetAtPath<Sprite>).ToArray();
+                states.Add(("Roll", CreateSpriteClip(RollClipPath, roll, RollFps, loop: false)));
+            }
+            else
+            {
+                AssetDatabase.DeleteAsset(RollClipPath); // roll art removed: drop its clip too
+            }
+
+            AnimatorController controller = CreateController(states);
 
             GameObject root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
             try
@@ -109,6 +145,15 @@ namespace Firstgame.EditorTools
             return true;
         }
 
+        /// <summary>All "<prefix><n>.png" files in a folder, ordered by n.</summary>
+        static string[] NumberedFrames(string folder, string prefix)
+        {
+            return Directory.GetFiles(folder, prefix + "*.png")
+                .Select(p => p.Replace('\\', '/'))
+                .OrderBy(p => int.Parse(Path.GetFileNameWithoutExtension(p).Substring(prefix.Length)))
+                .ToArray();
+        }
+
         static void ConfigureSprite(string path)
         {
             var importer = (TextureImporter)AssetImporter.GetAtPath(path);
@@ -136,7 +181,7 @@ namespace Firstgame.EditorTools
             importer.SaveAndReimport();
         }
 
-        static AnimationClip CreateSpriteClip(string path, Sprite[] frames, float fps)
+        static AnimationClip CreateSpriteClip(string path, Sprite[] frames, float fps, bool loop = true)
         {
             AssetDatabase.DeleteAsset(path);
 
@@ -156,36 +201,30 @@ namespace Firstgame.EditorTools
             AnimationUtility.SetObjectReferenceCurve(clip, binding, keys);
 
             AnimationClipSettings clipSettings = AnimationUtility.GetAnimationClipSettings(clip);
-            clipSettings.loopTime = true;
+            clipSettings.loopTime = loop;
             AnimationUtility.SetAnimationClipSettings(clip, clipSettings);
 
             AssetDatabase.CreateAsset(clip, path);
             return clip;
         }
 
-        static AnimatorController CreateController(AnimationClip idleClip, AnimationClip runClip)
+        /// <summary>
+        /// One state per clip and no transitions: PlayerAnimation picks the state in code
+        /// with Animator.Play. The first entry is the default state.
+        /// </summary>
+        static AnimatorController CreateController(List<(string name, AnimationClip clip)> states)
         {
             AssetDatabase.DeleteAsset(ControllerPath);
 
             AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
-            controller.AddParameter("Running", AnimatorControllerParameterType.Bool);
-
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
-            AnimatorState idle = sm.AddState("Idle");
-            idle.motion = idleClip;
-            AnimatorState run = sm.AddState("Run");
-            run.motion = runClip;
-            sm.defaultState = idle;
 
-            AnimatorStateTransition toRun = idle.AddTransition(run);
-            toRun.hasExitTime = false;
-            toRun.duration = 0f;
-            toRun.AddCondition(AnimatorConditionMode.If, 0f, "Running");
-
-            AnimatorStateTransition toIdle = run.AddTransition(idle);
-            toIdle.hasExitTime = false;
-            toIdle.duration = 0f;
-            toIdle.AddCondition(AnimatorConditionMode.IfNot, 0f, "Running");
+            for (int i = 0; i < states.Count; i++)
+            {
+                AnimatorState state = sm.AddState(states[i].name, new Vector3(300f, 60f * i, 0f));
+                state.motion = states[i].clip;
+                if (i == 0) sm.defaultState = state;
+            }
 
             return controller;
         }

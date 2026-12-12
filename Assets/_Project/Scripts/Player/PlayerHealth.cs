@@ -19,7 +19,8 @@ namespace Firstgame.Player
 
         [Header("Feedback (placeholder)")]
         [SerializeField] SpriteRenderer bodyRenderer;
-        [Tooltip("Tint while roll i-frames are active, so you can see the window.")]
+        [Tooltip("Debug: tint the sprite while roll i-frames are active, to see the window.")]
+        [SerializeField] bool tintRollIFrames = false;
         [SerializeField] Color iFrameColor = new(0.4f, 0.8f, 1f, 1f);
         [SerializeField] bool showDebugHud = true;
 
@@ -77,7 +78,7 @@ namespace Firstgame.Player
         {
             if (bodyRenderer == null) return;
 
-            if (controller.IsRollInvulnerable)
+            if (tintRollIFrames && controller.IsRollInvulnerable)
             {
                 bodyRenderer.color = iFrameColor;
             }
