@@ -108,6 +108,8 @@ namespace Firstgame.EditorTools
 
             // Save Player as a prefab (the scene instance stays connected to it).
             PrefabUtility.SaveAsPrefabAssetAndConnect(player, PlayerPrefabPath, InteractionMode.AutomatedAction);
+            // Swap the placeholder for the rogue sprite and animations, if the art is in the project.
+            RogueArtSetup.ApplyToPlayerPrefab();
 
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
