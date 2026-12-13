@@ -97,8 +97,7 @@ namespace Firstgame.EditorTools
             Camera cam = Object.FindFirstObjectByType<Camera>();
             if (cam != null)
             {
-                cam.orthographic = true;
-                cam.orthographicSize = 8f;
+                PixelPerfectSetup.Apply(cam);
                 cam.transform.position = new Vector3(-5f, 2.5f, -10f);
                 var follow = cam.GetComponent<CameraFollow>();
                 if (follow == null) follow = cam.gameObject.AddComponent<CameraFollow>();
@@ -141,10 +140,10 @@ namespace Firstgame.EditorTools
 
             var capsule = go.AddComponent<CapsuleCollider2D>();
             capsule.direction = CapsuleDirection2D.Vertical;
-            capsule.size = new Vector2(0.75f, 1.8f);
+            capsule.size = RogueArtSetup.ColliderSize;
             capsule.sharedMaterial = material;
 
-            GameObject visual = Child(go.transform, "Visual", Vector2.zero, new Vector2(0.75f, 1.8f), sprite, PlayerColor, 2);
+            GameObject visual = Child(go.transform, "Visual", Vector2.zero, RogueArtSetup.ColliderSize, sprite, PlayerColor, 2);
             // Small marker so you can see which way the player faces (local to the Visual's scale).
             Child(visual.transform, "Facing Marker", new Vector2(0.3f, 0.22f), new Vector2(0.4f, 0.06f), sprite, new Color(0.15f, 0.15f, 0.2f), 3);
 

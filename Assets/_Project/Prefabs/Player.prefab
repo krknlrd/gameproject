@@ -15,7 +15,7 @@ GameObject:
   - component: {fileID: 3857933932365328188}
   - component: {fileID: 1339416468974957056}
   - component: {fileID: 8354770407984508006}
-  - component: {fileID: 4411241636433370184}
+  - component: {fileID: 2033085191614542186}
   m_Layer: 8
   m_Name: Player
   m_TagString: Untagged
@@ -104,7 +104,7 @@ CapsuleCollider2D:
   m_CompositeOperation: 0
   m_CompositeOrder: 0
   m_Offset: {x: 0, y: 0}
-  m_Size: {x: 0.75, y: 1.8}
+  m_Size: {x: 0.875, y: 2.125}
   m_Direction: 0
 --- !u!114 &3351581538104405136
 MonoBehaviour:
@@ -217,7 +217,7 @@ MonoBehaviour:
   tintRollIFrames: 0
   iFrameColor: {r: 0.4, g: 0.8, b: 1, a: 1}
   showDebugHud: 1
---- !u!114 &4411241636433370184
+--- !u!114 &2033085191614542186
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -229,7 +229,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 057ddb76f723ad849890f3a96a9aaa0b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Firstgame.Player.PlayerAnimation
-  animator: {fileID: 6474203915867055121}
+  animator: {fileID: 5730673406822047079}
   useRollAnimation: 1
   runThreshold: 0.1
   apexSpeedBand: 3
@@ -245,7 +245,7 @@ GameObject:
   m_Component:
   - component: {fileID: 203880344324499383}
   - component: {fileID: 3123584126721419923}
-  - component: {fileID: 6474203915867055121}
+  - component: {fileID: 5730673406822047079}
   m_Layer: 8
   m_Name: Visual
   m_TagString: Untagged
@@ -328,7 +328,7 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
---- !u!95 &6474203915867055121
+--- !u!95 &5730673406822047079
 Animator:
   serializedVersion: 7
   m_ObjectHideFlags: 0

@@ -7,7 +7,7 @@ EditorBuildSettings:
   m_Scenes:
   - enabled: 1
     path: Assets/_Project/Scenes/TestRoom.unity
-    guid: 772c7dd753920f2409274defe382d5d1
+    guid: d55c534d67b8a7a4fac02ed610682acf
   - enabled: 0
     path: Assets/Scenes/SampleScene.unity
     guid: 8c9cfa26abfee488c85f1582747f6a02

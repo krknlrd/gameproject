@@ -12,7 +12,7 @@ namespace Firstgame.EditorTools
     /// Menu: Tools > Firstgame > Apply Rogue Art.
     /// Sets pixel-art import settings on the rogue sprites, builds the Idle, Run, jump-pose
     /// (Rise, Apex, Fall, Land) and, if its frames exist, Roll clips and the Animator Controller, and puts the rogue on the Player prefab's Visual child
-    /// (replacing the placeholder square). Safe to run again; it rebuilds the clips and controller.
+    /// (replacing the placeholder square) and sizes its capsule to the art. Safe to run again; it rebuilds the clips and controller.
     /// </summary>
     public static class RogueArtSetup
     {
@@ -32,12 +32,15 @@ namespace Firstgame.EditorTools
         const string ControllerPath = AnimFolder + "/Rogue.controller";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
 
-        // 20 px = 1 unit makes the rogue (~37 px tall, ~15 px wide) match the player's
-        // 0.75 x 1.8 capsule. Note: the placeholder tiles use 16 px per unit.
-        const float PixelsPerUnit = 20f;
+        // 16 px = 1 unit = 1 tile, the same as the tiles. The rogue (~37 px tall, ~15 px wide)
+        // is about 2.3 tiles tall.
+        const float PixelsPerUnit = 16f;
+        // Player capsule, in units: 14 x 34 px, so the hood sticks out ~3 px above it.
+        // TestRoomBuilder uses this too, and applying the art sets it on the prefab.
+        public static readonly Vector2 ColliderSize = new(14f / 16f, 34f / 16f);
         // The pivot sits on the capsule's centre: the feet end 13 px above the bottom of the
-        // 64 px canvas, and the capsule's bottom is 0.9 units (18 px) below its centre.
-        static readonly Vector2 Pivot = new(0.5f, 31f / 64f);
+        // 64 px canvas, and the capsule's bottom is 17 px (half of 34) below its centre.
+        static readonly Vector2 Pivot = new(0.5f, (13f + 17f) / 64f);
 
         const float RunFps = 12f;
         // Placeholder speed: 10 frames at 20 fps = 0.5 s. Change it here (and re-run the menu)
@@ -114,6 +117,13 @@ namespace Firstgame.EditorTools
                     return false;
                 }
 
+                var capsule = root.GetComponent<CapsuleCollider2D>();
+                if (capsule != null)
+                {
+                    capsule.size = ColliderSize;
+                    capsule.offset = Vector2.zero;
+                }
+
                 // The placeholder square was stretched to the capsule size; the sprite is sized by PPU instead.
                 visual.localScale = Vector3.one;
 
@@ -181,11 +191,24 @@ namespace Firstgame.EditorTools
             importer.SaveAndReimport();
         }
 
+        /// <summary>
+        /// Builds the clip, or rewrites it in place if it exists. Rewriting (instead of deleting and
+        /// re-creating) keeps references from open scenes valid; a re-created asset leaves them pointing
+        /// at the destroyed object until the scene is reopened.
+        /// </summary>
         static AnimationClip CreateSpriteClip(string path, Sprite[] frames, float fps, bool loop = true)
         {
-            AssetDatabase.DeleteAsset(path);
+            var clip = AssetDatabase.LoadAssetAtPath<AnimationClip>(path);
+            bool isNew = clip == null;
+            if (isNew) clip = new AnimationClip();
+            else
+            {
+                clip.ClearCurves();
+                foreach (EditorCurveBinding old in AnimationUtility.GetObjectReferenceCurveBindings(clip))
+                    AnimationUtility.SetObjectReferenceCurve(clip, old, null);
+            }
+            clip.frameRate = fps;
 
-            var clip = new AnimationClip { frameRate = fps };
             var binding = new EditorCurveBinding
             {
                 path = "",
@@ -204,20 +227,25 @@ namespace Firstgame.EditorTools
             clipSettings.loopTime = loop;
             AnimationUtility.SetAnimationClipSettings(clip, clipSettings);
 
-            AssetDatabase.CreateAsset(clip, path);
+            if (isNew) AssetDatabase.CreateAsset(clip, path);
+            else EditorUtility.SetDirty(clip);
             return clip;
         }
 
         /// <summary>
         /// One state per clip and no transitions: PlayerAnimation picks the state in code
-        /// with Animator.Play. The first entry is the default state.
+        /// with Animator.Play. The first entry is the default state. An existing controller is
+        /// emptied and refilled in place (see CreateSpriteClip for why).
         /// </summary>
         static AnimatorController CreateController(List<(string name, AnimationClip clip)> states)
         {
-            AssetDatabase.DeleteAsset(ControllerPath);
+            var controller = AssetDatabase.LoadAssetAtPath<AnimatorController>(ControllerPath);
+            if (controller == null)
+                controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
 
-            AnimatorController controller = AnimatorController.CreateAnimatorControllerAtPath(ControllerPath);
             AnimatorStateMachine sm = controller.layers[0].stateMachine;
+            foreach (ChildAnimatorState child in sm.states)
+                sm.RemoveState(child.state);
 
             for (int i = 0; i < states.Count; i++)
             {
@@ -226,6 +254,7 @@ namespace Firstgame.EditorTools
                 if (i == 0) sm.defaultState = state;
             }
 
+            EditorUtility.SetDirty(controller);
             return controller;
         }
     }
