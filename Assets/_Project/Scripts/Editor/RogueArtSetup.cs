@@ -4,6 +4,7 @@ using System.Linq;
 using Firstgame.Player;
 using UnityEditor;
 using UnityEditor.Animations;
+using UnityEditor.U2D.Aseprite;
 using UnityEngine;
 
 namespace Firstgame.EditorTools
@@ -12,7 +13,8 @@ namespace Firstgame.EditorTools
     /// Menu: Tools > Firstgame > Apply Rogue Art.
     /// Sets pixel-art import settings on the rogue sprites, builds the Idle, Run, jump-pose
     /// (Rise, Apex, Fall, Land) and, if its frames exist, Roll clips and the Animator Controller, and puts the rogue on the Player prefab's Visual child
-    /// (replacing the placeholder square) and sizes its box collider to the art. Safe to run again; it updates the clips and controller in place.
+    /// (replacing the placeholder square) and sizes its box collider to the art. Also builds the combo
+    /// swings (Attack1, Attack2) from the Aseprite files in Attack/. Safe to run again; it updates the clips and controller in place.
     /// </summary>
     public static class RogueArtSetup
     {
@@ -37,6 +39,15 @@ namespace Firstgame.EditorTools
         // Optional: Roll/Rogue_Roll_<n>.png. Delete the folder and re-run the menu to drop the roll.
         const string RollFolder = ArtFolder + "/Roll";
         const string RollClipPath = AnimFolder + "/Rogue_Roll.anim";
+        // Optional combo swings, one Aseprite file each, drawn on a 96 x 96 canvas with the
+        // rogue's 64 x 64 canvas at (10, 32) from the top left. The importer merges the layers
+        // of each frame into one sprite; the state names must match PlayerAnimation.
+        const string AttackFolder = ArtFolder + "/Attack";
+        static readonly string[] AttackNames = { "Attack1", "Attack2" };
+        // Same spot as Pivot, moved into the bigger canvas: x 10 + 32 px, y 13 + 17 px from the bottom.
+        static readonly Vector2 AttackPivot = new(42f / 96f, 30f / 96f);
+        // The frames are 83 ms each in Aseprite.
+        const float AttackFps = 12f;
         const string ControllerPath = AnimFolder + "/Rogue.controller";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
 
@@ -135,6 +146,17 @@ namespace Firstgame.EditorTools
                 AssetDatabase.DeleteAsset(RollClipPath); // roll art removed: drop its clip too
             }
 
+            foreach (string attack in AttackNames)
+            {
+                string asePath = $"{AttackFolder}/Rogue_{attack}.aseprite";
+                string clipPath = $"{AnimFolder}/Rogue_{attack}.anim";
+                Sprite[] frames = File.Exists(asePath) ? LoadAsepriteFrames(asePath) : new Sprite[0];
+                if (frames.Length > 0)
+                    states.Add((attack, CreateSpriteClip(clipPath, frames, AttackFps, loop: false)));
+                else
+                    AssetDatabase.DeleteAsset(clipPath); // art removed: drop its clip too
+            }
+
             AnimatorController controller = CreateController(states);
 
             GameObject root = PrefabUtility.LoadPrefabContents(PlayerPrefabPath);
@@ -163,6 +185,13 @@ namespace Firstgame.EditorTools
 
                 Transform marker = visual.Find("Facing Marker");
                 if (marker != null) Object.DestroyImmediate(marker.gameObject);
+
+                // The placeholder slash boxes are gone: the swings draw their own trails.
+                foreach (string slash in new[] { "Slash Side", "Slash Up", "Slash Down" })
+                {
+                    Transform t = root.transform.Find(slash);
+                    if (t != null) Object.DestroyImmediate(t.gameObject);
+                }
 
                 var sr = visual.GetComponent<SpriteRenderer>();
                 sr.sprite = idle;
@@ -203,6 +232,44 @@ namespace Firstgame.EditorTools
                 .Select(p => p.Replace('\\', '/'))
                 .OrderBy(p => int.Parse(Path.GetFileNameWithoutExtension(p).Substring(prefix.Length)))
                 .ToArray();
+        }
+
+        /// <summary>
+        /// Sets pixel-art import settings on an Aseprite file and returns one sprite per frame, in
+        /// order. The pivot is placed on the canvas, so trimmed frames still line up.
+        /// </summary>
+        static Sprite[] LoadAsepriteFrames(string path)
+        {
+            if (AssetImporter.GetAtPath(path) is not AsepriteImporter importer)
+            {
+                Debug.LogError("Not imported as an Aseprite file: " + path);
+                return new Sprite[0];
+            }
+
+            importer.importMode = FileImportModes.AnimatedSprite;
+            importer.layerImportMode = LayerImportModes.MergeFrame;
+            importer.spritePixelsPerUnit = PixelsPerUnit;
+            importer.filterMode = FilterMode.Point;
+            importer.mipmapEnabled = false;
+            importer.pivotSpace = PivotSpaces.Canvas;
+            importer.pivotAlignment = SpriteAlignment.Custom;
+            importer.customPivotPosition = AttackPivot;
+            importer.spriteMeshType = SpriteMeshType.FullRect;
+            importer.generateAnimationClips = false; // the clip is built here, like the others
+            importer.generateModelPrefab = false;
+            TextureImporterPlatformSettings platform = importer.GetImporterPlatformSettings(EditorUserBuildSettings.activeBuildTarget);
+            platform.textureCompression = TextureImporterCompression.Uncompressed;
+            importer.SetImporterPlatformSettings(platform);
+            importer.SaveAndReimport();
+
+            // Merged frames are named "Frame_<n>".
+            Sprite[] frames = AssetDatabase.LoadAllAssetsAtPath(path).OfType<Sprite>()
+                .OrderBy(s => int.Parse(s.name.Substring(s.name.LastIndexOf('_') + 1)))
+                .ToArray();
+            int expected = importer.asepriteFile != null ? importer.asepriteFile.noOfFrames : frames.Length;
+            if (frames.Length != expected)
+                Debug.LogWarning($"{path}: {frames.Length} sprites for {expected} frames (identical frames may have been merged).");
+            return frames;
         }
 
         static void ConfigureSprite(string path)
