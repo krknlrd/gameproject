@@ -2,6 +2,7 @@ using System.IO;
 using Firstgame.Core;
 using Firstgame.Enemies;
 using Firstgame.Player;
+using Unity.Cinemachine;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -12,7 +13,9 @@ namespace Firstgame.EditorTools
     /// <summary>
     /// Menu: Tools > Firstgame > Build Test Room.
     /// Creates the physics layers, a placeholder square sprite, a no-friction material,
-    /// the TestRoom scene (stone tilemap, one-way plank tilemap, dummies, projectile shooter) and the Player prefab.
+    /// the TestRoom scene and the Player prefab. The scene has two rooms joined by a doorway:
+    /// Room A (test room: blocks, one-way planks, dummies, projectile shooter) and Room B (an empty
+    /// arena for enemies), each with its own Cinemachine camera kept inside the room.
     /// Safe to run again; it rebuilds the scene from scratch.
     /// </summary>
     public static class TestRoomBuilder
@@ -77,10 +80,14 @@ namespace Firstgame.EditorTools
             Tilemap platforms = CreateTilemap(grid, "Platforms", oneWayLayer, oneWay: true);
 
             // Rectangles are (left, bottom, width, height) in cells.
-            Fill(solid, stone, -32, -2, 64, 2);  // floor
+            // Floors are 5 tiles deep and the room bounds include them: the camera can't go below a
+            // room's bounds, so a deep floor lets it sit lower, keeping the player about a quarter of
+            // the way up the screen instead of pinned to the bottom edge.
+            // Room A: x -32..32, y -5..26.
+            Fill(solid, stone, -32, -5, 64, 5);  // floor
             Fill(solid, stone, -32, 24, 64, 2);  // ceiling
             Fill(solid, stone, -32, 0, 2, 24);   // left wall
-            Fill(solid, stone, 30, 0, 2, 24);    // right wall
+            Fill(solid, stone, 30, 4, 2, 26);    // wall shared with Room B (up to its ceiling); the 4-tile gap below is the doorway
             Fill(solid, stone, -12, 0, 3, 5);    // tall block: needs a double jump (5 high, single jump is 4)
             Fill(solid, stone, 12, 0, 4, 1);     // step
             Fill(solid, stone, 24, 4, 2, 16);    // wall-jump shaft: walk under the pillar, then wall-jump up
@@ -92,25 +99,49 @@ namespace Firstgame.EditorTools
             Plank(platforms, planks, 16, 4, 4);
             Plank(platforms, planks, -25, 3, 5);
 
+            // Room B (arena): x 30..80, y -5..30, through the doorway at the bottom of Room A's right wall.
+            Fill(solid, stone, 32, -5, 48, 5);   // floor
+            Fill(solid, stone, 32, 28, 48, 2);   // ceiling (taller than Room A, so the camera also moves vertically)
+            Fill(solid, stone, 78, 0, 2, 28);    // right wall
+            Fill(solid, stone, 68, 0, 10, 3);    // raised ledge on the right (3 high: one jump)
+            Plank(platforms, planks, 36, 4, 5);
+            Plank(platforms, planks, 46, 7, 6);
+            Plank(platforms, planks, 40, 11, 4);
+            Plank(platforms, planks, 62, 6, 4);
+
             // ----- Things to hit / dodge -----
             Dummy(square, enemyLayer, new Vector2(6f, 1f));
             Dummy(square, enemyLayer, new Vector2(-3f, 10f)); // on the plank whose top is y = 9
             Shooter(square, solidMask, new Vector2(-29.4f, 0.9f));
+            // Where the first real enemy will go, once it exists.
+            new GameObject("Enemy Spawn (Room B)").transform.position = new Vector3(52f, 1f, 0f);
 
             // ----- Player -----
             GameObject player = BuildPlayer(square, noFriction, playerLayer, solidMask, oneWayMask, enemyMask, new Vector2(-5f, 1.1f));
 
-            // ----- Camera -----
-            Camera cam = Object.FindFirstObjectByType<Camera>();
+            // ----- Rooms & camera -----
+            // The main camera keeps the Pixel Perfect Camera and gets a Cinemachine Brain; each room
+            // has its own Cinemachine camera, and RoomManager makes the player's room live.
+            Camera cam = Object.FindAnyObjectByType<Camera>();
             if (cam != null)
             {
                 PixelPerfectSetup.Apply(cam);
                 cam.transform.position = new Vector3(-5f, 2.5f, -10f);
-                var follow = cam.GetComponent<CameraFollow>();
-                if (follow == null) follow = cam.gameObject.AddComponent<CameraFollow>();
-                follow.SetTarget(player.transform);
-                EditorUtility.SetDirty(follow);
+                var brain = cam.GetComponent<CinemachineBrain>();
+                if (brain == null) brain = cam.gameObject.AddComponent<CinemachineBrain>();
+                brain.DefaultBlend = new CinemachineBlendDefinition(CinemachineBlendDefinition.Styles.EaseInOut, 0.6f);
             }
+
+            Room roomA = BuildRoom("Room A (Test Room)", Rect.MinMaxRect(-32f, -5f, 32f, 26f), player.transform, 10);
+            Room roomB = BuildRoom("Room B (Arena)", Rect.MinMaxRect(30f, -5f, 80f, 30f), player.transform, 0);
+            var manager = new GameObject("Room Manager").AddComponent<RoomManager>();
+            var managerSo = new SerializedObject(manager);
+            managerSo.FindProperty("player").objectReferenceValue = player.transform;
+            SerializedProperty roomList = managerSo.FindProperty("rooms");
+            roomList.arraySize = 2;
+            roomList.GetArrayElementAtIndex(0).objectReferenceValue = roomA;
+            roomList.GetArrayElementAtIndex(1).objectReferenceValue = roomB;
+            managerSo.ApplyModifiedPropertiesWithoutUndo();
 
             // Save Player as a prefab (the scene instance stays connected to it).
             PrefabUtility.SaveAsPrefabAssetAndConnect(player, PlayerPrefabPath, InteractionMode.AutomatedAction);
@@ -132,6 +163,56 @@ namespace Firstgame.EditorTools
         }
 
         // ---------- Builders ----------
+
+        /// <summary>
+        /// A room: disabled box bounds (walls included) plus a Cinemachine camera that follows the
+        /// player with a small dead zone and is confined to those bounds.
+        /// </summary>
+        static Room BuildRoom(string name, Rect rect, Transform target, int priority)
+        {
+            var root = new GameObject(name);
+
+            var boundsGo = new GameObject("Camera Bounds");
+            boundsGo.transform.SetParent(root.transform, false);
+            boundsGo.transform.position = rect.center;
+            var bounds = boundsGo.AddComponent<BoxCollider2D>();
+            bounds.size = rect.size;
+            bounds.enabled = false; // only a shape for the confiner, never collides
+
+            var camGo = new GameObject("Room Camera");
+            camGo.transform.SetParent(root.transform, false);
+            camGo.transform.position = new Vector3(rect.center.x, rect.center.y, -10f);
+            var vcam = camGo.AddComponent<CinemachineCamera>();
+            vcam.Target.TrackingTarget = target;
+            LensSettings lens = vcam.Lens;
+            lens.OrthographicSize = PixelPerfectSetup.RefHeight * 0.5f / PixelPerfectSetup.AssetsPPU;
+            vcam.Lens = lens;
+            vcam.Priority.Enabled = true;
+            vcam.Priority.Value = priority;
+
+            var composer = camGo.AddComponent<CinemachinePositionComposer>();
+            composer.CameraDistance = 10f;
+            composer.TargetOffset = new Vector3(0f, 1.5f, 0f);     // frame a bit above the feet
+            composer.Damping = new Vector3(0.3f, 0.5f, 0f);        // follow sideways quicker than up/down
+            ScreenComposerSettings composition = composer.Composition;
+            composition.DeadZone.Enabled = true;                   // small moves don't move the camera
+            composition.DeadZone.Size = new Vector2(0.1f, 0.15f);
+            composer.Composition = composition;
+
+            var confiner = camGo.AddComponent<CinemachineConfiner2D>();
+            confiner.BoundingShape2D = bounds;
+            confiner.Damping = 0f;
+            confiner.SlowingDistance = 0f;
+
+            camGo.AddComponent<CinemachinePixelPerfect>();
+
+            var room = root.AddComponent<Room>();
+            var so = new SerializedObject(room);
+            so.FindProperty("bounds").objectReferenceValue = bounds;
+            so.FindProperty("roomCamera").objectReferenceValue = vcam;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            return room;
+        }
 
         static GameObject BuildPlayer(Sprite sprite, PhysicsMaterial2D material, int layer,
             int solidMask, int oneWayMask, int enemyMask, Vector2 position)
