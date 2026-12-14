@@ -18,6 +18,7 @@ namespace Firstgame.Player
         static readonly int FallState = Animator.StringToHash("Fall");
         static readonly int LandState = Animator.StringToHash("Land");
         static readonly int RollState = Animator.StringToHash("Roll");
+        static readonly int WallSlideState = Animator.StringToHash("WallSlide");
 
         [SerializeField] Animator animator;
         [Tooltip("Play the Roll animation while rolling. Off = the old look (current pose squashed by PlayerController).")]
@@ -79,6 +80,8 @@ namespace Firstgame.Player
 
             if (!grounded)
             {
+                // Only if the controller has the pose; otherwise sliding falls back to the air poses.
+                if (controller.IsWallSliding && animator.HasState(0, WallSlideState)) return WallSlideState;
                 if (v.y > apexSpeedBand) return RiseState;
                 if (v.y < -apexSpeedBand) return FallState;
                 return ApexState;

@@ -19,6 +19,9 @@ namespace Firstgame.EditorTools
         const string ArtFolder = "Assets/_Project/Art/Characters/Rogue";
         const string SidePath = ArtFolder + "/Rogue_Side.png";
         const string FrontPath = ArtFolder + "/Rogue_Front.png";
+        // Optional: Idle/Rogue_Idle_<n>.png, a breathing loop drawn from the 3/4 front pose.
+        // Without the folder, Idle is the single Rogue_Front pose.
+        const string IdleFolder = ArtFolder + "/Idle";
         const string RunFolder = ArtFolder + "/Run";
         const string JumpFolder = ArtFolder + "/Jump";
         const string AnimFolder = ArtFolder + "/Animations";
@@ -26,6 +29,11 @@ namespace Firstgame.EditorTools
         const string RunClipPath = AnimFolder + "/Rogue_Run.anim";
         // Single-pose air and landing states; each sprite is Jump/Rogue_Jump_<name>.png.
         static readonly string[] JumpPoses = { "Rise", "Apex", "Fall", "Land" };
+        // Optional single pose shown while sliding down a wall. Drawn facing right with the wall
+        // on its left (the controller faces the player away from the wall), touching column 25,
+        // the collider's edge.
+        const string WallSlidePath = JumpFolder + "/Rogue_WallSlide.png";
+        const string WallSlideClipPath = AnimFolder + "/Rogue_WallSlide.anim";
         // Optional: Roll/Rogue_Roll_<n>.png. Delete the folder and re-run the menu to drop the roll.
         const string RollFolder = ArtFolder + "/Roll";
         const string RollClipPath = AnimFolder + "/Rogue_Roll.anim";
@@ -46,6 +54,8 @@ namespace Firstgame.EditorTools
         static readonly Vector2 Pivot = new(0.5f, (13f + 17f) / 64f);
 
         const float RunFps = 12f;
+        // 6 frames at 9 fps: one breath every 0.67 s.
+        const float IdleFps = 9f;
         // Placeholder speed: 10 frames at 20 fps = 0.5 s. Change it here (and re-run the menu)
         // or directly on Rogue_Roll.anim to match your rollDuration. The clip doesn't loop,
         // so a roll that lasts longer than the clip holds the last (standing) frame.
@@ -78,7 +88,12 @@ namespace Firstgame.EditorTools
                 return false;
             }
 
-            foreach (string path in runPaths.Concat(jumpPaths).Concat(rollPaths).Append(SidePath).Append(FrontPath))
+            string[] idlePaths = Directory.Exists(IdleFolder) ? NumberedFrames(IdleFolder, "Rogue_Idle_") : new string[0];
+
+            bool hasWallSlide = File.Exists(WallSlidePath);
+            string[] extraPaths = hasWallSlide ? new[] { WallSlidePath } : new string[0];
+
+            foreach (string path in runPaths.Concat(jumpPaths).Concat(rollPaths).Concat(idlePaths).Concat(extraPaths).Append(SidePath).Append(FrontPath))
                 ConfigureSprite(path);
 
             // Idle uses the 3/4 front pose. It is turned slightly to the right, so the
@@ -87,7 +102,9 @@ namespace Firstgame.EditorTools
             Sprite[] run = runPaths.Select(AssetDatabase.LoadAssetAtPath<Sprite>).ToArray();
 
             Directory.CreateDirectory(AnimFolder);
-            AnimationClip idleClip = CreateSpriteClip(IdleClipPath, new[] { idle }, RunFps);
+            AnimationClip idleClip = idlePaths.Length > 0
+                ? CreateSpriteClip(IdleClipPath, idlePaths.Select(AssetDatabase.LoadAssetAtPath<Sprite>).ToArray(), IdleFps)
+                : CreateSpriteClip(IdleClipPath, new[] { idle }, RunFps);
             AnimationClip runClip = CreateSpriteClip(RunClipPath, run, RunFps);
 
             var states = new List<(string name, AnimationClip clip)> { ("Idle", idleClip), ("Run", runClip) };
@@ -96,6 +113,16 @@ namespace Firstgame.EditorTools
                 Sprite pose = AssetDatabase.LoadAssetAtPath<Sprite>(jumpPaths[i]);
                 string clipPath = $"{AnimFolder}/Rogue_{JumpPoses[i]}.anim";
                 states.Add((JumpPoses[i], CreateSpriteClip(clipPath, new[] { pose }, RunFps)));
+            }
+
+            if (hasWallSlide)
+            {
+                Sprite wallSlide = AssetDatabase.LoadAssetAtPath<Sprite>(WallSlidePath);
+                states.Add(("WallSlide", CreateSpriteClip(WallSlideClipPath, new[] { wallSlide }, RunFps)));
+            }
+            else
+            {
+                AssetDatabase.DeleteAsset(WallSlideClipPath); // pose removed: drop its clip too
             }
 
             if (rollPaths.Length > 0)
