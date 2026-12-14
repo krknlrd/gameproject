@@ -5,13 +5,14 @@ using Firstgame.Player;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.Tilemaps;
 
 namespace Firstgame.EditorTools
 {
     /// <summary>
     /// Menu: Tools > Firstgame > Build Test Room.
     /// Creates the physics layers, a placeholder square sprite, a no-friction material,
-    /// the TestRoom scene (blocks, one-way platforms, dummies, projectile shooter) and the Player prefab.
+    /// the TestRoom scene (stone tilemap, one-way plank tilemap, dummies, projectile shooter) and the Player prefab.
     /// Safe to run again; it rebuilds the scene from scratch.
     /// </summary>
     public static class TestRoomBuilder
@@ -22,10 +23,6 @@ namespace Firstgame.EditorTools
         const string NoFrictionPath = "Assets/_Project/Art/Placeholder/NoFriction.physicsMaterial2D";
         const string PlayerPrefabPath = "Assets/_Project/Prefabs/Player.prefab";
 
-        const float PlatformThickness = 0.3f;
-
-        static readonly Color SolidColor = new(0.33f, 0.36f, 0.44f);
-        static readonly Color PlatformColor = new(0.62f, 0.52f, 0.33f);
         static readonly Color PlayerColor = new(0.88f, 0.92f, 1f);
         static readonly Color DummyColor = new(0.78f, 0.36f, 0.36f);
         static readonly Color SlashColor = new(1f, 1f, 1f, 0.45f);
@@ -49,49 +46,59 @@ namespace Firstgame.EditorTools
 
             Sprite square = GetOrCreateSquareSprite();
             PhysicsMaterial2D noFriction = GetOrCreateNoFriction();
+            if (!TilesetSetup.Setup()) return;
+            RuleTile stone = TilesetSetup.LoadStone();
+            RuleTile planks = TilesetSetup.LoadPlanks();
 
             // Start from a copy of the template scene so the URP 2D camera and Global Light 2D come along.
-            if (File.Exists(ScenePath)) AssetDatabase.DeleteAsset(ScenePath);
-            if (!AssetDatabase.CopyAsset(TemplateScenePath, ScenePath))
+            // Open the template and save it over TestRoom. Overwriting (instead of deleting and
+            // copying) keeps the scene's GUID, so Build Settings and references stay valid.
+            if (!File.Exists(TemplateScenePath))
             {
-                Debug.LogError($"Could not copy {TemplateScenePath}.");
+                Debug.LogError($"Template scene not found: {TemplateScenePath}.");
                 return;
             }
-            var scene = EditorSceneManager.OpenScene(ScenePath, OpenSceneMode.Single);
+            var scene = EditorSceneManager.OpenScene(TemplateScenePath, OpenSceneMode.Single);
+            if (!EditorSceneManager.SaveScene(scene, ScenePath))
+            {
+                Debug.LogError($"Could not save {ScenePath}.");
+                return;
+            }
 
             int solidMask = 1 << groundLayer;
             int oneWayMask = 1 << oneWayLayer;
             int enemyMask = 1 << enemyLayer;
 
-            // ----- Level geometry (floor top is y = 0, 1 unit = 1 tile) -----
-            Transform level = new GameObject("Level").transform;
+            // ----- Level geometry (floor top is y = 0, 1 unit = 1 tile = 16 px) -----
+            // Paint more with Window > 2D > Tile Palette ("Stone Palette"): the Stone rule tile on
+            // the Solid tilemap, the Planks rule tile on the Platforms tilemap.
+            var grid = new GameObject("Level", typeof(Grid)).transform;
+            Tilemap solid = CreateTilemap(grid, "Solid", groundLayer, oneWay: false);
+            Tilemap platforms = CreateTilemap(grid, "Platforms", oneWayLayer, oneWay: true);
 
-            Block(level, "Floor", new Vector2(0f, -1f), new Vector2(64f, 2f), groundLayer, square);
-            Block(level, "Ceiling", new Vector2(0f, 25f), new Vector2(64f, 2f), groundLayer, square);
-            Block(level, "Wall Left", new Vector2(-31f, 12f), new Vector2(2f, 26f), groundLayer, square);
-            Block(level, "Wall Right", new Vector2(31f, 12f), new Vector2(2f, 26f), groundLayer, square);
+            // Rectangles are (left, bottom, width, height) in cells.
+            Fill(solid, stone, -32, -2, 64, 2);  // floor
+            Fill(solid, stone, -32, 24, 64, 2);  // ceiling
+            Fill(solid, stone, -32, 0, 2, 24);   // left wall
+            Fill(solid, stone, 30, 0, 2, 24);    // right wall
+            Fill(solid, stone, -12, 0, 3, 5);    // tall block: needs a double jump (5 high, single jump is 4)
+            Fill(solid, stone, 12, 0, 4, 1);     // step
+            Fill(solid, stone, 24, 4, 2, 16);    // wall-jump shaft: walk under the pillar, then wall-jump up
 
-            // Needs a double jump to get on top (5 high, single jump is 4).
-            Block(level, "Tall Block", new Vector2(-10f, 2.5f), new Vector2(3f, 5f), groundLayer, square);
-            Block(level, "Step", new Vector2(14f, 0.5f), new Vector2(4f, 1f), groundLayer, square);
-
-            // Wall-jump shaft: walk under the pillar, then wall-jump between it and the right wall.
-            Block(level, "Shaft Pillar", new Vector2(25f, 12f), new Vector2(2f, 16f), groundLayer, square);
-
-            // One-way platforms (jump up through them, Down + Jump to drop).
-            Platform(level, "Platform A", new Vector2(-4f, 3f), 4f, oneWayLayer, square);
-            Platform(level, "Platform B", new Vector2(2f, 6f), 4f, oneWayLayer, square);
-            Platform(level, "Platform C", new Vector2(-3f, 9f), 5f, oneWayLayer, square);
-            Platform(level, "Platform D", new Vector2(18f, 4f), 4f, oneWayLayer, square);
-            Platform(level, "Platform E", new Vector2(-22f, 3.5f), 5f, oneWayLayer, square);
+            // One-way planks (jump up through them, Down + Jump to drop): left, top surface, width.
+            Plank(platforms, planks, -6, 3, 4);
+            Plank(platforms, planks, 0, 6, 4);
+            Plank(platforms, planks, -5, 9, 5);
+            Plank(platforms, planks, 16, 4, 4);
+            Plank(platforms, planks, -25, 3, 5);
 
             // ----- Things to hit / dodge -----
             Dummy(square, enemyLayer, new Vector2(6f, 1f));
-            Dummy(square, enemyLayer, new Vector2(-3f, 9f + PlatformThickness * 0.5f + 1f));
+            Dummy(square, enemyLayer, new Vector2(-3f, 10f)); // on the plank whose top is y = 9
             Shooter(square, solidMask, new Vector2(-29.4f, 0.9f));
 
             // ----- Player -----
-            GameObject player = BuildPlayer(square, noFriction, playerLayer, solidMask, oneWayMask, enemyMask, new Vector2(-5f, 1f));
+            GameObject player = BuildPlayer(square, noFriction, playerLayer, solidMask, oneWayMask, enemyMask, new Vector2(-5f, 1.1f));
 
             // ----- Camera -----
             Camera cam = Object.FindFirstObjectByType<Camera>();
@@ -138,10 +145,9 @@ namespace Firstgame.EditorTools
             rb.interpolation = RigidbodyInterpolation2D.Interpolate;
             rb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
 
-            var capsule = go.AddComponent<CapsuleCollider2D>();
-            capsule.direction = CapsuleDirection2D.Vertical;
-            capsule.size = RogueArtSetup.ColliderSize;
-            capsule.sharedMaterial = material;
+            var box = go.AddComponent<BoxCollider2D>();
+            RogueArtSetup.ConfigureCollider(box);
+            box.sharedMaterial = material;
 
             GameObject visual = Child(go.transform, "Visual", Vector2.zero, RogueArtSetup.ColliderSize, sprite, PlayerColor, 2);
             // Small marker so you can see which way the player faces (local to the Visual's scale).
@@ -208,29 +214,43 @@ namespace Firstgame.EditorTools
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        static GameObject Block(Transform parent, string name, Vector2 center, Vector2 size, int layer, Sprite sprite, bool solid = true)
+        /// <summary>A tilemap with a merged (composite) collider; one-way ones also get a platform effector.</summary>
+        static Tilemap CreateTilemap(Transform grid, string name, int layer, bool oneWay)
         {
             var go = new GameObject(name) { layer = layer };
-            go.transform.SetParent(parent, false);
-            go.transform.position = center;
-            go.transform.localScale = new Vector3(size.x, size.y, 1f);
+            go.transform.SetParent(grid, false);
 
-            var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = sprite;
-            sr.color = solid ? SolidColor : PlatformColor;
+            var map = go.AddComponent<Tilemap>();
+            go.AddComponent<TilemapRenderer>().sortingOrder = oneWay ? 1 : 0;
 
-            var box = go.AddComponent<BoxCollider2D>();
-            box.size = Vector2.one;
-            return go;
+            var tileCollider = go.AddComponent<TilemapCollider2D>();
+            tileCollider.compositeOperation = Collider2D.CompositeOperation.Merge;
+            var rb = go.AddComponent<Rigidbody2D>();
+            rb.bodyType = RigidbodyType2D.Static;
+            var composite = go.AddComponent<CompositeCollider2D>();
+            composite.geometryType = CompositeCollider2D.GeometryType.Polygons;
+
+            if (oneWay)
+            {
+                composite.usedByEffector = true;
+                var effector = go.AddComponent<PlatformEffector2D>();
+                effector.useOneWay = true;
+                effector.surfaceArc = 160f;
+            }
+            return map;
         }
 
-        static void Platform(Transform parent, string name, Vector2 center, float width, int layer, Sprite sprite)
+        static void Fill(Tilemap map, TileBase tile, int left, int bottom, int width, int height)
         {
-            GameObject go = Block(parent, name, center, new Vector2(width, PlatformThickness), layer, sprite, solid: false);
-            go.GetComponent<BoxCollider2D>().usedByEffector = true;
-            var effector = go.AddComponent<PlatformEffector2D>();
-            effector.useOneWay = true;
-            effector.surfaceArc = 160f;
+            for (int y = bottom; y < bottom + height; y++)
+                for (int x = left; x < left + width; x++)
+                    map.SetTile(new Vector3Int(x, y, 0), tile);
+        }
+
+        /// <summary>The plank sits at the top of its cell, so its top surface is at <paramref name="top"/>.</summary>
+        static void Plank(Tilemap map, TileBase tile, int left, int top, int width)
+        {
+            Fill(map, tile, left, top - 1, width, 1);
         }
 
         static GameObject Child(Transform parent, string name, Vector2 localPosition, Vector2 localScale,

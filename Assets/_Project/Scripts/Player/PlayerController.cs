@@ -12,7 +12,7 @@ namespace Firstgame.Player
     /// tuned by height and time instead of raw forces.
     /// 1 unit = 1 tile.
     /// </summary>
-    [RequireComponent(typeof(Rigidbody2D), typeof(CapsuleCollider2D), typeof(PlayerInputHandler))]
+    [RequireComponent(typeof(Rigidbody2D), typeof(BoxCollider2D), typeof(PlayerInputHandler))]
     public class PlayerController : MonoBehaviour
     {
         [Header("Run")]
@@ -78,7 +78,8 @@ namespace Firstgame.Player
         [Range(0.3f, 1f)] [SerializeField] float rollSquash = 0.55f;
 
         Rigidbody2D rb;
-        CapsuleCollider2D body;
+        // A box, not a capsule: a capsule's round bottom slides off ledges when only its curve touches.
+        BoxCollider2D body;
         PlayerInputHandler input;
 
         float gravity;
@@ -107,6 +108,7 @@ namespace Firstgame.Player
 
         readonly List<Collider2D> ignoredPlatforms = new();
         readonly List<Collider2D> overlapResults = new();
+        readonly List<Collider2D> aboveFeetResults = new();
         float dropThroughUntil;
         Vector2 feetCenter;
         Vector2 feetSize;
@@ -144,7 +146,7 @@ namespace Firstgame.Player
         void Awake()
         {
             rb = GetComponent<Rigidbody2D>();
-            body = GetComponent<CapsuleCollider2D>();
+            body = GetComponent<BoxCollider2D>();
             input = GetComponent<PlayerInputHandler>();
             rb.gravityScale = 0f;
             RecalculateJumpPhysics();
@@ -396,7 +398,8 @@ namespace Firstgame.Player
             Bounds b = body.bounds;
 
             feetCenter = new Vector2(b.center.x, b.min.y - groundCheckDistance * 0.5f);
-            feetSize = new Vector2(b.size.x * 0.9f, groundCheckDistance);
+            // Nearly full width, so standing with just the edge of the box on a ledge still counts as grounded.
+            feetSize = new Vector2(b.size.x * 0.98f, groundCheckDistance);
 
             bool onSolid = Physics2D.OverlapBox(feetCenter, feetSize, 0f, solidLayers) != null;
             bool onPlatform = ignoredPlatforms.Count == 0 && IsOnTopOfOneWay(b.min.y);
@@ -415,10 +418,20 @@ namespace Firstgame.Player
             var filter = new ContactFilter2D { useTriggers = false };
             filter.SetLayerMask(oneWayLayers);
             int count = Physics2D.OverlapBox(feetCenter, feetSize, 0f, filter, overlapResults);
+            if (count == 0) return false;
+
+            // Must be standing on the top surface, not inside the platform (e.g. while jumping up
+            // through it): the platform must not also fill the space just above the feet.
+            // Checked locally rather than with collider bounds, because one tilemap collider
+            // holds every platform in the level.
+            var aboveCenter = new Vector2(feetCenter.x, feetY + 0.1f);
+            int above = Physics2D.OverlapBox(aboveCenter, feetSize, 0f, filter, aboveFeetResults);
             for (int i = 0; i < count; i++)
             {
-                // Must be standing on the top surface, not stuck inside the platform.
-                if (overlapResults[i].bounds.max.y <= feetY + 0.1f) return true;
+                bool inside = false;
+                for (int j = 0; j < above; j++)
+                    if (aboveFeetResults[j] == overlapResults[i]) { inside = true; break; }
+                if (!inside) return true;
             }
             return false;
         }

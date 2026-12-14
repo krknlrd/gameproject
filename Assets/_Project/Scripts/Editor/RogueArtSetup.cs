@@ -12,7 +12,7 @@ namespace Firstgame.EditorTools
     /// Menu: Tools > Firstgame > Apply Rogue Art.
     /// Sets pixel-art import settings on the rogue sprites, builds the Idle, Run, jump-pose
     /// (Rise, Apex, Fall, Land) and, if its frames exist, Roll clips and the Animator Controller, and puts the rogue on the Player prefab's Visual child
-    /// (replacing the placeholder square) and sizes its capsule to the art. Safe to run again; it rebuilds the clips and controller.
+    /// (replacing the placeholder square) and sizes its box collider to the art. Safe to run again; it updates the clips and controller in place.
     /// </summary>
     public static class RogueArtSetup
     {
@@ -35,11 +35,14 @@ namespace Firstgame.EditorTools
         // 16 px = 1 unit = 1 tile, the same as the tiles. The rogue (~37 px tall, ~15 px wide)
         // is about 2.3 tiles tall.
         const float PixelsPerUnit = 16f;
-        // Player capsule, in units: 14 x 34 px, so the hood sticks out ~3 px above it.
+        // Player collider, in units: 14 x 34 px, so the hood sticks out ~3 px above it.
         // TestRoomBuilder uses this too, and applying the art sets it on the prefab.
         public static readonly Vector2 ColliderSize = new(14f / 16f, 34f / 16f);
-        // The pivot sits on the capsule's centre: the feet end 13 px above the bottom of the
-        // 64 px canvas, and the capsule's bottom is 17 px (half of 34) below its centre.
+        // Rounds the collider's corners by half a pixel so it glides over seams; the box's size
+        // is reduced by twice this, so the outer size stays ColliderSize.
+        public const float ColliderEdgeRadius = 1f / 32f;
+        // The pivot sits on the collider's centre: the feet end 13 px above the bottom of the
+        // 64 px canvas, and the collider's bottom is 17 px (half of 34) below its centre.
         static readonly Vector2 Pivot = new(0.5f, (13f + 17f) / 64f);
 
         const float RunFps = 12f;
@@ -117,12 +120,16 @@ namespace Firstgame.EditorTools
                     return false;
                 }
 
+                // Older prefabs used a capsule; swap it for the box, keeping its physics material.
                 var capsule = root.GetComponent<CapsuleCollider2D>();
+                var box = root.GetComponent<BoxCollider2D>();
+                if (box == null) box = root.AddComponent<BoxCollider2D>();
                 if (capsule != null)
                 {
-                    capsule.size = ColliderSize;
-                    capsule.offset = Vector2.zero;
+                    if (box.sharedMaterial == null) box.sharedMaterial = capsule.sharedMaterial;
+                    Object.DestroyImmediate(capsule, true);
                 }
+                ConfigureCollider(box);
 
                 // The placeholder square was stretched to the capsule size; the sprite is sized by PPU instead.
                 visual.localScale = Vector3.one;
@@ -153,6 +160,13 @@ namespace Firstgame.EditorTools
 
             AssetDatabase.SaveAssets();
             return true;
+        }
+
+        public static void ConfigureCollider(BoxCollider2D box)
+        {
+            box.edgeRadius = ColliderEdgeRadius;
+            box.size = ColliderSize - 2f * ColliderEdgeRadius * Vector2.one;
+            box.offset = Vector2.zero;
         }
 
         /// <summary>All "<prefix><n>.png" files in a folder, ordered by n.</summary>

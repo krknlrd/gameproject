@@ -10,12 +10,12 @@ GameObject:
   m_Component:
   - component: {fileID: 6258308133294119558}
   - component: {fileID: 8619738811434141609}
-  - component: {fileID: 89605731479082619}
   - component: {fileID: 3351581538104405136}
   - component: {fileID: 3857933932365328188}
   - component: {fileID: 1339416468974957056}
   - component: {fileID: 8354770407984508006}
-  - component: {fileID: 2033085191614542186}
+  - component: {fileID: 3370881786484020088}
+  - component: {fileID: 2004865911596996326}
   m_Layer: 8
   m_Name: Player
   m_TagString: Untagged
@@ -32,7 +32,7 @@ Transform:
   m_GameObject: {fileID: 631791578244436268}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -5, y: 1, z: 0}
+  m_LocalPosition: {x: -5, y: 1.1, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -69,43 +69,6 @@ Rigidbody2D:
   m_SleepingMode: 1
   m_CollisionDetection: 1
   m_Constraints: 4
---- !u!70 &89605731479082619
-CapsuleCollider2D:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 631791578244436268}
-  m_Enabled: 1
-  serializedVersion: 3
-  m_Density: 1
-  m_Material: {fileID: 6200000, guid: c6a680601678cf64893be2079db3acfb, type: 2}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ForceSendLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ForceReceiveLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_ContactCaptureLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_CallbackLayers:
-    serializedVersion: 2
-    m_Bits: 4294967295
-  m_IsTrigger: 0
-  m_UsedByEffector: 0
-  m_CompositeOperation: 0
-  m_CompositeOrder: 0
-  m_Offset: {x: 0, y: 0}
-  m_Size: {x: 0.875, y: 2.125}
-  m_Direction: 0
 --- !u!114 &3351581538104405136
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -217,7 +180,7 @@ MonoBehaviour:
   tintRollIFrames: 0
   iFrameColor: {r: 0.4, g: 0.8, b: 1, a: 1}
   showDebugHud: 1
---- !u!114 &2033085191614542186
+--- !u!114 &3370881786484020088
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -229,12 +192,58 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 057ddb76f723ad849890f3a96a9aaa0b, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Firstgame.Player.PlayerAnimation
-  animator: {fileID: 5730673406822047079}
+  animator: {fileID: 4104599344196890089}
   useRollAnimation: 1
   runThreshold: 0.1
   apexSpeedBand: 3
   landPoseTime: 0.08
   minAirTimeForLand: 0.2
+--- !u!61 &2004865911596996326
+BoxCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 631791578244436268}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Density: 1
+  m_Material: {fileID: 6200000, guid: c6a680601678cf64893be2079db3acfb, type: 2}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ForceSendLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ForceReceiveLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ContactCaptureLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_CallbackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_IsTrigger: 0
+  m_UsedByEffector: 0
+  m_CompositeOperation: 0
+  m_CompositeOrder: 0
+  m_Offset: {x: 0, y: 0}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0, y: 0}
+    oldSize: {x: 0, y: 0}
+    newSize: {x: 0, y: 0}
+    adaptiveTilingThreshold: 0
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
+  m_Size: {x: 0.8125, y: 2.0625}
+  m_EdgeRadius: 0.03125
 --- !u!1 &1003544961747923484
 GameObject:
   m_ObjectHideFlags: 0
@@ -245,7 +254,7 @@ GameObject:
   m_Component:
   - component: {fileID: 203880344324499383}
   - component: {fileID: 3123584126721419923}
-  - component: {fileID: 5730673406822047079}
+  - component: {fileID: 4104599344196890089}
   m_Layer: 8
   m_Name: Visual
   m_TagString: Untagged
@@ -328,7 +337,7 @@ SpriteRenderer:
   m_WasSpriteAssigned: 1
   m_SpriteSortPoint: 0
   m_BlendShapeWeights: []
---- !u!95 &5730673406822047079
+--- !u!95 &4104599344196890089
 Animator:
   serializedVersion: 7
   m_ObjectHideFlags: 0
