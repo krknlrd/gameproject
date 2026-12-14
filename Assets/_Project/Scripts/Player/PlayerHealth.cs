@@ -107,7 +107,7 @@ namespace Firstgame.Player
 
             GUI.Label(new Rect(12, 8, 700, 26), $"HP {current}/{maxHealth}    {state}", hudStyle);
             GUI.Label(new Rect(12, 32, 1200, 26),
-                "Move: WASD/Arrows   Jump: Space/Z   Attack: J/X/LMB (+Up/Down)   Roll: K/C/Shift   Drop: Down+Jump",
+                "Move: WASD/Arrows   Jump: Space/Z   Attack: J/X/LMB (press again to combo)   Roll: K/C/Shift   Drop: Down+Jump",
                 hudStyle);
         }
     }

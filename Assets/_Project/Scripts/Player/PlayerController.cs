@@ -142,6 +142,9 @@ namespace Firstgame.Player
         public bool RollBlocked { get; set; }
         /// <summary>Set by PlayerCombat: don't turn around mid-swing.</summary>
         public bool FacingLocked { get; set; }
+        /// <summary>Set by PlayerCombat: no running or jumping while a swing plays. On the ground
+        /// the player stops at once; in the air they keep falling and their drift slows down.</summary>
+        public bool MovementLocked { get; set; }
 
         void Awake()
         {
@@ -194,6 +197,12 @@ namespace Firstgame.Player
             {
                 wallSliding = false;
                 UpdateRoll(ref v, now);
+            }
+            else if (!inKnockback && MovementLocked)
+            {
+                wallSliding = false;
+                if (grounded) v.x = 0f;
+                else UpdateRun(ref v, 0, now, dt);
             }
             else if (!inKnockback)
             {
@@ -437,6 +446,17 @@ namespace Firstgame.Player
         }
 
         // ---------- Facing & visuals ----------
+
+        /// <summary>
+        /// Turns the player to face dir (1 right, -1 left) right away, even while FacingLocked;
+        /// PlayerCombat uses it to aim each new swing. Ignored while rolling, wall sliding or in knockback.
+        /// </summary>
+        public void TurnTo(int dir)
+        {
+            if (dir == 0 || rolling || wallSliding || IsInKnockback) return;
+            Facing = dir > 0 ? 1 : -1;
+            UpdateVisual();
+        }
 
         void UpdateFacing(int moveX)
         {

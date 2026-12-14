@@ -19,6 +19,8 @@ namespace Firstgame.Player
         static readonly int LandState = Animator.StringToHash("Land");
         static readonly int RollState = Animator.StringToHash("Roll");
         static readonly int WallSlideState = Animator.StringToHash("WallSlide");
+        // One state per combo swing: Attack1, Attack2, ...
+        static readonly int[] AttackStates = { Animator.StringToHash("Attack1"), Animator.StringToHash("Attack2") };
 
         [SerializeField] Animator animator;
         [Tooltip("Play the Roll animation while rolling. Off = the old look (current pose squashed by PlayerController).")]
@@ -33,10 +35,12 @@ namespace Firstgame.Player
         [SerializeField] float minAirTimeForLand = 0.2f;
 
         PlayerController controller;
+        PlayerCombat combat;
         Rigidbody2D rb;
 
         int currentState;
         float playedRollStart = -1f;
+        int playedAttackSerial = -1;
         bool wasGrounded = true;
         float airborneSince;
         float landUntil;
@@ -44,6 +48,7 @@ namespace Firstgame.Player
         void Awake()
         {
             controller = GetComponent<PlayerController>();
+            combat = GetComponent<PlayerCombat>();
             rb = GetComponent<Rigidbody2D>();
         }
 
@@ -56,13 +61,16 @@ namespace Firstgame.Player
             controller.RollSquashEnabled = !rollAnimationActive;
 
             int state = PickState(Time.time, rollAnimationActive);
-            // Restart on a state change, and also when a new roll begins right after another one.
+            // Restart on a state change, and also when a new roll or swing begins right after another one.
             bool newRoll = state == RollState && controller.RollStartTime != playedRollStart;
-            if (state != currentState || newRoll)
+            bool newAttack = combat != null && combat.IsAttacking && combat.AttackSerial != playedAttackSerial
+                             && System.Array.IndexOf(AttackStates, state) >= 0;
+            if (state != currentState || newRoll || newAttack)
             {
                 animator.Play(state, 0, 0f);
                 currentState = state;
                 if (state == RollState) playedRollStart = controller.RollStartTime;
+                if (newAttack) playedAttackSerial = combat.AttackSerial;
             }
         }
 
@@ -77,6 +85,11 @@ namespace Firstgame.Player
             wasGrounded = grounded;
 
             if (controller.IsRolling && rollAnimationActive) return RollState;
+
+            // Swings play on the ground and in the air alike until there are air versions.
+            if (combat != null && combat.IsAttacking && combat.ComboStep < AttackStates.Length
+                && animator.HasState(0, AttackStates[combat.ComboStep]))
+                return AttackStates[combat.ComboStep];
 
             if (!grounded)
             {

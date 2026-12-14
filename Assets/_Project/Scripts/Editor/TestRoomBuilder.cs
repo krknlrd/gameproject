@@ -28,7 +28,6 @@ namespace Firstgame.EditorTools
 
         static readonly Color PlayerColor = new(0.88f, 0.92f, 1f);
         static readonly Color DummyColor = new(0.78f, 0.36f, 0.36f);
-        static readonly Color SlashColor = new(1f, 1f, 1f, 0.45f);
 
         [MenuItem("Tools/Firstgame/Build Test Room")]
         public static void Build()
@@ -234,11 +233,6 @@ namespace Firstgame.EditorTools
             // Small marker so you can see which way the player faces (local to the Visual's scale).
             Child(visual.transform, "Facing Marker", new Vector2(0.3f, 0.22f), new Vector2(0.4f, 0.06f), sprite, new Color(0.15f, 0.15f, 0.2f), 3);
 
-            SpriteRenderer side = Child(go.transform, "Slash Side", Vector2.zero, Vector2.one, sprite, SlashColor, 5).GetComponent<SpriteRenderer>();
-            SpriteRenderer up = Child(go.transform, "Slash Up", Vector2.zero, Vector2.one, sprite, SlashColor, 5).GetComponent<SpriteRenderer>();
-            SpriteRenderer down = Child(go.transform, "Slash Down", Vector2.zero, Vector2.one, sprite, SlashColor, 5).GetComponent<SpriteRenderer>();
-            side.enabled = up.enabled = down.enabled = false;
-
             go.AddComponent<PlayerInputHandler>();
             var controller = go.AddComponent<PlayerController>();
             var combat = go.AddComponent<PlayerCombat>();
@@ -252,9 +246,6 @@ namespace Firstgame.EditorTools
 
             so = new SerializedObject(combat);
             so.FindProperty("hittableLayers").intValue = enemyMask;
-            so.FindProperty("sideSlash").objectReferenceValue = side;
-            so.FindProperty("upSlash").objectReferenceValue = up;
-            so.FindProperty("downSlash").objectReferenceValue = down;
             so.ApplyModifiedPropertiesWithoutUndo();
 
             so = new SerializedObject(health);
