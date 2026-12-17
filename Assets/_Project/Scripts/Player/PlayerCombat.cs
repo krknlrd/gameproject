@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using Firstgame.Combat;
+using Firstgame.Core;
 using UnityEngine;
 
 namespace Firstgame.Player
@@ -58,6 +59,7 @@ namespace Firstgame.Player
         [SerializeField] LayerMask hittableLayers;
         [Tooltip("Brief freeze when a hit lands. 0 to disable.")]
         [SerializeField] float hitStopDuration = 0.04f;
+        [SerializeField] Color hitSparkColor = new(0.78f, 0.45f, 1f);
 
         PlayerController controller;
         PlayerInputHandler input;
@@ -95,14 +97,14 @@ namespace Firstgame.Player
         {
             if (hitStopRoutine != null) StopCoroutine(hitStopRoutine);
             hitStopRoutine = null;
-            Time.timeScale = 1f;
+            if (!GamePause.TimeStopped) Time.timeScale = 1f;
         }
 
         void Update()
         {
             if (attacking && controller.IsInKnockback) EndAttack();
 
-            bool blocked = controller.IsRolling || controller.IsInKnockback;
+            bool blocked = controller.IsRolling || controller.IsInKnockback || controller.Frozen;
             bool hasNext = step + 1 < attacks.Length;
 
             if (attacking)
@@ -173,6 +175,9 @@ namespace Firstgame.Player
 
                 target.TakeHit(new HitInfo(damage, hitDirection, transform.position));
                 landedHit = true;
+                Vector2 contact = results[i].bounds.ClosestPoint(transform.position);
+                contact = Vector2.Lerp(contact, results[i].bounds.center, 0.5f);
+                Feedback.HitSparks(contact, hitDirection, hitSparkColor);
             }
 
             if (landedHit && hitStopDuration > 0f)
@@ -184,9 +189,10 @@ namespace Firstgame.Player
 
         IEnumerator HitStop()
         {
+            if (GamePause.TimeStopped) yield break;
             Time.timeScale = 0f;
             yield return new WaitForSecondsRealtime(hitStopDuration);
-            Time.timeScale = 1f;
+            if (!GamePause.TimeStopped) Time.timeScale = 1f;
             hitStopRoutine = null;
         }
 

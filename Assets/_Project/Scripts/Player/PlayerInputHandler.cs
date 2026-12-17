@@ -21,7 +21,25 @@ namespace Firstgame.Player
         float lastAttackPress = NoPress;
         float lastRollPress = NoPress;
 
+        /// <summary>
+        /// While true (pause menu, death fade, level end) the player gets no input at all and
+        /// presses aren't remembered, so a click on a menu button doesn't come out as an attack later.
+        /// </summary>
+        public static bool Blocked { get; set; }
+
+        // Domain reload may be off in the editor: start every play session unblocked.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetBlocked() => Blocked = false;
+
         public Vector2 Move { get; private set; }
+
+        bool waitForMoveRelease;
+
+        /// <summary>
+        /// Ignore left/right until the player lets go of them (after a respawn, so a key still held
+        /// from before doesn't walk them straight back into danger).
+        /// </summary>
+        public void RequireMoveRelease() => waitForMoveRelease = true;
         public int MoveX => Move.x > 0.3f ? 1 : Move.x < -0.3f ? -1 : 0;
         public bool DownHeld => Move.y < -0.5f;
         public bool UpHeld => Move.y > 0.5f;
@@ -55,7 +73,19 @@ namespace Firstgame.Player
 
         void Update()
         {
+            if (Blocked)
+            {
+                Move = Vector2.zero;
+                lastJumpPress = lastAttackPress = lastRollPress = NoPress;
+                return;
+            }
+
             Move = moveAction.ReadValue<Vector2>();
+            if (waitForMoveRelease)
+            {
+                if (Mathf.Abs(Move.x) < 0.3f) waitForMoveRelease = false;
+                else Move = new Vector2(0f, Move.y);
+            }
 
             float now = Time.time;
             if (jumpAction.WasPressedThisFrame()) lastJumpPress = now;

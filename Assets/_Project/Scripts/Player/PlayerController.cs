@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -100,6 +101,8 @@ namespace Firstgame.Player
 
         float wallJumpLockUntil;
         float knockbackUntil;
+        bool wasGroundedLastStep = true;
+        float lastAirVelocityY;
 
         bool rolling;
         float rollStartTime;
@@ -131,6 +134,21 @@ namespace Firstgame.Player
                 return t >= rollIFrameStart && t <= rollIFrameEnd;
             }
         }
+
+        /// <summary>Bottom centre of the collider.</summary>
+        public Vector2 FeetPosition => new(body.bounds.center.x, body.bounds.min.y);
+
+        /// <summary>Any jump (ground, wall, double). The bool is true for the double jump.</summary>
+        public event Action<bool> Jumped;
+        /// <summary>Touched down after being airborne; the value is the falling speed at impact.</summary>
+        public event Action<float> Landed;
+        public event Action RollStarted;
+
+        /// <summary>
+        /// Set by PlayerHealth during the death fade and by the level end: the player stops and
+        /// ignores input, but still falls.
+        /// </summary>
+        public bool Frozen { get; set; }
 
         /// <summary>Time.time when the current (or last) roll started.</summary>
         public float RollStartTime => rollStartTime;
@@ -186,14 +204,22 @@ namespace Firstgame.Player
                 lastGroundedTime = now;
                 doubleJumpUsed = false;
             }
+            if (grounded && !wasGroundedLastStep) Landed?.Invoke(-lastAirVelocityY);
+            wasGroundedLastStep = grounded;
 
             Vector2 v = rb.linearVelocity;
+            if (!grounded) lastAirVelocityY = v.y;
             int moveX = input.MoveX;
             bool inKnockback = now < knockbackUntil;
 
-            if (!rolling && !inKnockback) TryStartRoll(now);
+            if (!rolling && !inKnockback && !Frozen) TryStartRoll(now);
 
-            if (rolling)
+            if (Frozen && !rolling)
+            {
+                wallSliding = false;
+                v.x = grounded ? 0f : Mathf.MoveTowards(v.x, 0f, airDeceleration * dt);
+            }
+            else if (rolling)
             {
                 wallSliding = false;
                 UpdateRoll(ref v, now);
@@ -312,6 +338,7 @@ namespace Firstgame.Player
         void StartJump(ref Vector2 v, float velocity, float fullHeight)
         {
             input.ConsumeJump();
+            Jumped?.Invoke(!grounded && doubleJumpUsed && velocity == doubleJumpVelocity);
             v.y = velocity;
             grounded = false;
             jumpCutAvailable = true;
@@ -337,6 +364,7 @@ namespace Firstgame.Player
 
             input.ConsumeRoll();
             rolling = true;
+            RollStarted?.Invoke();
             rollStartTime = now;
             rollDirection = input.MoveX != 0 ? input.MoveX : Facing;
             Facing = rollDirection;
