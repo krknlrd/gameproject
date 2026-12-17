@@ -108,6 +108,13 @@ namespace Firstgame.EditorTools
             Plank(platforms, planks, 40, 11, 4);
             Plank(platforms, planks, 62, 6, 4);
 
+            // Build the merged colliders now, or the scene is saved with empty ones (no floor at runtime).
+            foreach (Tilemap map in new[] { solid, platforms })
+            {
+                map.GetComponent<TilemapCollider2D>().ProcessTilemapChanges();
+                map.GetComponent<CompositeCollider2D>().GenerateGeometry();
+            }
+
             // ----- Things to hit / dodge -----
             Dummy(square, enemyLayer, new Vector2(6f, 1f));
             Dummy(square, enemyLayer, new Vector2(-3f, 10f)); // on the plank whose top is y = 9
@@ -167,7 +174,7 @@ namespace Firstgame.EditorTools
         /// A room: disabled box bounds (walls included) plus a Cinemachine camera that follows the
         /// player with a small dead zone and is confined to those bounds.
         /// </summary>
-        static Room BuildRoom(string name, Rect rect, Transform target, int priority)
+        internal static Room BuildRoom(string name, Rect rect, Transform target, int priority)
         {
             var root = new GameObject(name);
 
@@ -287,7 +294,7 @@ namespace Firstgame.EditorTools
         }
 
         /// <summary>A tilemap with a merged (composite) collider; one-way ones also get a platform effector.</summary>
-        static Tilemap CreateTilemap(Transform grid, string name, int layer, bool oneWay)
+        internal static Tilemap CreateTilemap(Transform grid, string name, int layer, bool oneWay)
         {
             var go = new GameObject(name) { layer = layer };
             go.transform.SetParent(grid, false);
@@ -312,7 +319,7 @@ namespace Firstgame.EditorTools
             return map;
         }
 
-        static void Fill(Tilemap map, TileBase tile, int left, int bottom, int width, int height)
+        internal static void Fill(Tilemap map, TileBase tile, int left, int bottom, int width, int height)
         {
             for (int y = bottom; y < bottom + height; y++)
                 for (int x = left; x < left + width; x++)
@@ -342,7 +349,7 @@ namespace Firstgame.EditorTools
 
         // ---------- Assets & settings ----------
 
-        static int EnsureLayer(string name)
+        internal static int EnsureLayer(string name)
         {
             int existing = LayerMask.NameToLayer(name);
             if (existing >= 0) return existing;
@@ -362,7 +369,7 @@ namespace Firstgame.EditorTools
             return -1;
         }
 
-        static Sprite GetOrCreateSquareSprite()
+        internal static Sprite GetOrCreateSquareSprite()
         {
             if (!File.Exists(SpritePath))
             {
@@ -392,7 +399,7 @@ namespace Firstgame.EditorTools
             return AssetDatabase.LoadAssetAtPath<Sprite>(SpritePath);
         }
 
-        static PhysicsMaterial2D GetOrCreateNoFriction()
+        internal static PhysicsMaterial2D GetOrCreateNoFriction()
         {
             var material = AssetDatabase.LoadAssetAtPath<PhysicsMaterial2D>(NoFrictionPath);
             if (material != null) return material;
